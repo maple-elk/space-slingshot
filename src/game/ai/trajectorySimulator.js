@@ -11,7 +11,8 @@ import { updateProjectilePhysics, checkCollisions, DEFAULT_G } from '../../utils
  * @param {import('../../types/entitySchemas').Level} params.level
  * @param {number} [params.gravityG]
  * @param {number} [params.maxFrames]
- * @param {'player'|'enemy'} [params.shooter]
+ * @param {'player'|'enemy'|'player1'|'player2'} [params.shooter]
+ * @param {boolean} [params.recordPoints=true]
  * @returns {Object} Simulation result metrics
  */
 export function simulateTrajectory({
@@ -22,6 +23,7 @@ export function simulateTrajectory({
   gravityG = DEFAULT_G,
   maxFrames = 600,
   shooter = 'enemy',
+  recordPoints = true,
 }) {
   let pos = { x: startPos.x, y: startPos.y };
   const rad = (angleDeg * Math.PI) / 180;
@@ -33,9 +35,16 @@ export function simulateTrajectory({
   let warpCooldown = 0;
   const boostedIds = new Set();
 
-  const targetPoint = shooter === 'enemy' ? level.ship : level.target;
-  let minDistance = Math.hypot(pos.x - targetPoint.x, pos.y - targetPoint.y);
-  const points = [{ ...pos }];
+  const targetPoint =
+    shooter === 'enemy' || shooter === 'player2'
+      ? level.ship
+      : shooter === 'player1'
+        ? level.enemyShip
+        : level.target;
+  let minDistance = targetPoint
+    ? Math.hypot(pos.x - targetPoint.x, pos.y - targetPoint.y)
+    : Infinity;
+  const points = recordPoints ? [{ ...pos }] : [];
 
   let prevAngle = Math.atan2(vel.y, vel.x);
   let totalTurnDeg = 0;
@@ -55,7 +64,9 @@ export function simulateTrajectory({
     pos = physRes.pos;
     vel = physRes.vel;
     warpCooldown = physRes.warpCooldown;
-    points.push({ ...pos });
+    if (recordPoints) {
+      points.push({ ...pos });
+    }
 
     const currAngle = Math.atan2(vel.y, vel.x);
     let delta = currAngle - prevAngle;
@@ -64,10 +75,11 @@ export function simulateTrajectory({
     totalTurnDeg += Math.abs(delta) * (180 / Math.PI);
     prevAngle = currAngle;
 
-    const curTargetPoint = shooter === 'enemy' ? level.ship : level.target;
-    const currentDist = Math.hypot(pos.x - curTargetPoint.x, pos.y - curTargetPoint.y);
-    if (currentDist < minDistance) {
-      minDistance = currentDist;
+    if (targetPoint) {
+      const currentDist = Math.hypot(pos.x - targetPoint.x, pos.y - targetPoint.y);
+      if (currentDist < minDistance) {
+        minDistance = currentDist;
+      }
     }
 
     const collision = checkCollisions(pos, vel, level, shooter);

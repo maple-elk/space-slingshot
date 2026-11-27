@@ -21,8 +21,10 @@ export const DIFFICULTY_TIERS = {
  * @param {number} [options.powerMax=200]
  * @param {number} [options.powerSteps=10]
  * @param {number} [options.maxFrames=600]
- * @param {'player'|'enemy'} [options.shooter='player']
+ * @param {'player'|'enemy'|'player1'|'player2'} [options.shooter='player']
  * @param {number} [options.gravityG]
+ * @param {boolean} [options.recordPoints=true]
+ * @param {number} [options.maxSolutions=Infinity]
  * @returns {Object} Analysis metrics and valid solutions array
  */
 export function analyzeLevelSolutions(level, options = {}) {
@@ -34,12 +36,28 @@ export function analyzeLevelSolutions(level, options = {}) {
     maxFrames = 600,
     shooter = 'player',
     gravityG = DEFAULT_G,
+    recordPoints = true,
+    maxSolutions = Infinity,
   } = options;
 
-  const startPos = shooter === 'enemy' ? level.enemyShip : level.ship;
-  const targetOutcome = shooter === 'enemy' ? 'hit_player' : 'target';
+  const startPos =
+    shooter === 'enemy' || shooter === 'player2' ? level.enemyShip : level.ship;
+  const targetOutcome =
+    shooter === 'enemy'
+      ? 'hit_player'
+      : shooter === 'player1'
+        ? 'hit_p2'
+        : shooter === 'player2'
+          ? 'hit_p1'
+          : 'target';
+  const hasValidTarget =
+    shooter === 'enemy' || shooter === 'player2'
+      ? Boolean(level.ship)
+      : shooter === 'player1'
+        ? Boolean(level.enemyShip && level.enemyShip.status === 'active')
+        : Boolean(level.target);
 
-  if (!startPos) {
+  if (!startPos || !hasValidTarget) {
     return {
       solutions: [],
       solutionCount: 0,
@@ -55,8 +73,9 @@ export function analyzeLevelSolutions(level, options = {}) {
 
   const solutions = [];
   const angleIncrement = 360 / angleSteps;
+  let sampled = 0;
 
-  for (let a = 0; a < angleSteps; a++) {
+  outer: for (let a = 0; a < angleSteps; a++) {
     const angleDeg = a * angleIncrement;
     for (let p = 0; p < powerSteps; p++) {
       const power =
@@ -64,6 +83,7 @@ export function analyzeLevelSolutions(level, options = {}) {
           ? powerMin
           : powerMin + (powerMax - powerMin) * (p / (powerSteps - 1));
 
+      sampled += 1;
       const sim = simulateTrajectory({
         startPos,
         angleDeg,
@@ -72,6 +92,7 @@ export function analyzeLevelSolutions(level, options = {}) {
         gravityG,
         maxFrames,
         shooter,
+        recordPoints,
       });
 
       if (sim.outcome === targetOutcome) {
@@ -83,11 +104,14 @@ export function analyzeLevelSolutions(level, options = {}) {
           frames: sim.frames,
           points: sim.points,
         });
+        if (solutions.length >= maxSolutions) {
+          break outer;
+        }
       }
     }
   }
 
-  const totalSampled = angleSteps * powerSteps;
+  const totalSampled = Number.isFinite(maxSolutions) ? sampled : angleSteps * powerSteps;
   const solutionCount = solutions.length;
   const windowDensity = totalSampled > 0 ? (solutionCount / totalSampled) * 100 : 0;
 
@@ -113,6 +137,75 @@ export function analyzeLevelSolutions(level, options = {}) {
 }
 
 /**
+ * Verifies mutual solvability for 2-player duel levels (both player1 and player2 have viable shots).
+ *
+ * @param {import('../../types/entitySchemas').Level} level
+ * @param {number|Object} [gravityG=DEFAULT_G]
+ * @param {Object} [options]
+ * @returns {{ viable: boolean, p1Analysis: Object, p2Analysis: Object }}
+ */
+export function verifyDuelLevelSolvability(level, gravityG = DEFAULT_G, options = {}) {
+  const resolvedG =
+    typeof gravityG === 'object' && gravityG !== null
+      ? (gravityG.gravityG ?? DEFAULT_G)
+      : gravityG;
+  const resolvedOpts =
+    typeof gravityG === 'object' && gravityG !== null ? gravityG : options;
+
+  const {
+    angleSteps = 72,
+    powerMin = 25,
+    powerMax = 60,
+    powerSteps = 5,
+    maxFrames = 650,
+    minSolutions = 1,
+    recordPoints = false,
+    earlyExit = false,
+  } = resolvedOpts;
+
+  const maxSolutions = earlyExit ? minSolutions : Infinity;
+  const baseOpts = {
+    gravityG: resolvedG,
+    angleSteps,
+    powerMin,
+    powerMax,
+    powerSteps,
+    maxFrames,
+    recordPoints,
+    maxSolutions,
+  };
+
+  const p1Analysis = analyzeLevelSolutions(level, { ...baseOpts, shooter: 'player1' });
+  if (earlyExit && p1Analysis.solutionCount < minSolutions) {
+    return {
+      viable: false,
+      p1Analysis,
+      p2Analysis: {
+        solutions: [],
+        solutionCount: 0,
+        totalSampled: 0,
+        windowDensity: 0,
+        minTurnDeg: null,
+        maxTurnDeg: null,
+        averageTurnDeg: null,
+        maxLoops: 0,
+        hasDirectShot: false,
+      },
+    };
+  }
+
+  const p2Analysis = analyzeLevelSolutions(level, { ...baseOpts, shooter: 'player2' });
+
+  return {
+    viable:
+      p1Analysis.solutionCount >= minSolutions &&
+      p2Analysis.solutionCount >= minSolutions,
+    p1Analysis,
+    p2Analysis,
+  };
+}
+
+/**
  * Evaluates the difficulty rating of a level based on trajectory analysis.
  *
  * @param {import('../../types/entitySchemas').Level} level
@@ -120,7 +213,7 @@ export function analyzeLevelSolutions(level, options = {}) {
  * @returns {import('../../types/entitySchemas').DifficultyRating & { solvable: boolean }}
  */
 export function evaluateMapDifficulty(level, options = {}) {
-  const analysis = analyzeLevelSolutions(level, options);
+  const analysis = analyzeLevelSolutions(level, { recordPoints: false, ...options });
   const { solutionCount, windowDensity, maxTurnDeg, minTurnDeg, maxLoops, hasDirectShot } =
     analysis;
 

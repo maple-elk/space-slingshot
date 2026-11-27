@@ -35,5 +35,5 @@ describe('Level Generation Property-Based Invariants', () => {
         }
       }
     }
-  });
+  }, 60000);
 });

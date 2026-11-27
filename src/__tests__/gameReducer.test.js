@@ -65,12 +65,18 @@ describe('Game State Reducer', () => {
     expect(nextState.score).toBe(150);
   });
 
-  it('resets level state cleanly on RESET_LEVEL', () => {
+  it('resets level state and player aims cleanly on RESET_LEVEL', () => {
     const dirtyState = {
       ...initialGameState,
       score: 300,
       pastTrails: [{ id: 1 }],
       gameStatus: 'hit_target',
+      p1Aim: { angle: 12, power: 25 },
+      p2Aim: { angle: 185, power: 40 },
+      angle: 12,
+      power: 25,
+      isDraggingAim: true,
+      projectileAccel: { ax: 3, ay: -2 },
     };
     const newLevel = { ...initialGameState.level, seed: 999 };
 
@@ -79,6 +85,66 @@ describe('Game State Reducer', () => {
     expect(resetState.gameStatus).toBe('idle');
     expect(resetState.pastTrails).toHaveLength(0);
     expect(resetState.level.seed).toBe(999);
+    expect(resetState.p1Aim).toEqual({ angle: 335, power: 55 });
+    expect(resetState.p2Aim).toEqual({ angle: 205, power: 55 });
+    expect(resetState.angle).toBe(335);
+    expect(resetState.power).toBe(55);
+    expect(resetState.isDraggingAim).toBe(false);
+    expect(resetState.projectileAccel).toEqual({ ax: 0, ay: 0 });
+  });
+
+  it('dismisses end summary modal without resetting score via DISMISS_SUMMARY', () => {
+    const wonState = {
+      ...initialGameState,
+      score: 250,
+      roundCompleted: true,
+      showEndSummary: true,
+    };
+
+    const nextState = gameReducer(wonState, { type: 'DISMISS_SUMMARY' });
+    expect(nextState.showEndSummary).toBe(false);
+    expect(nextState.roundCompleted).toBe(true);
+    expect(nextState.score).toBe(250);
+  });
+
+  it('handles END_SHOT timeout cleanly in 1P and Duel mode', () => {
+    const puzzleFlying = {
+      ...initialGameState,
+      gameMode: 'puzzle',
+      gameStatus: 'flying',
+      score: 100,
+      trail: [{ x: 100, y: 300 }, { x: 200, y: 280 }],
+    };
+    const puzzleTimedOut = gameReducer(puzzleFlying, {
+      type: 'END_SHOT',
+      status: 'timeout',
+      shooter: 'player',
+      finalTrail: puzzleFlying.trail,
+    });
+    expect(puzzleTimedOut.gameStatus).toBe('idle');
+    expect(puzzleTimedOut.roundCompleted).toBe(false);
+    expect(puzzleTimedOut.score).toBe(100);
+    expect(puzzleTimedOut.pastTrails.at(-1).status).toBe('timeout');
+
+    const duelFlying = {
+      ...initialGameState,
+      gameMode: 'duel',
+      turnOwner: 'player1',
+      gameStatus: 'flying',
+      p1Aim: { angle: 15, power: 45 },
+      p2Aim: { angle: 205, power: 55 },
+      trail: [{ x: 160, y: 300 }],
+    };
+    const duelTimedOut = gameReducer(duelFlying, {
+      type: 'END_SHOT',
+      status: 'timeout',
+      shooter: 'player1',
+      finalTrail: duelFlying.trail,
+    });
+    expect(duelTimedOut.gameStatus).toBe('idle');
+    expect(duelTimedOut.turnOwner).toBe('player2');
+    expect(duelTimedOut.angle).toBe(205);
+    expect(duelTimedOut.power).toBe(55);
   });
 
   it('persists trail in pastTrails when shot is terminated early (status: stopped)', () => {
@@ -133,5 +199,73 @@ describe('Game State Reducer', () => {
 
     expect(nextState.level.enemyShip.status).toBe('disabled');
     expect(nextState.enemyTrail).toEqual([]);
+  });
+
+  it('resets projectileAccel and isDraggingAim on END_SHOT in both Puzzle and Duel modes', () => {
+    const puzzleFlying = {
+      ...initialGameState,
+      gameMode: 'puzzle',
+      gameStatus: 'flying',
+      projectileAccel: { ax: 4.5, ay: -3.2 },
+      isDraggingAim: true,
+      trail: [{ x: 100, y: 300 }],
+    };
+
+    const puzzleEnded = gameReducer(puzzleFlying, {
+      type: 'END_SHOT',
+      status: 'out_of_bounds',
+      shooter: 'player',
+      finalTrail: puzzleFlying.trail,
+    });
+    expect(puzzleEnded.projectileAccel).toEqual({ ax: 0, ay: 0 });
+    expect(puzzleEnded.isDraggingAim).toBe(false);
+
+    const duelFlying = {
+      ...initialGameState,
+      gameMode: 'duel',
+      turnOwner: 'player1',
+      gameStatus: 'flying',
+      projectileAccel: { ax: 4.5, ay: -3.2 },
+      isDraggingAim: true,
+      trail: [{ x: 160, y: 300 }],
+    };
+
+    const duelEnded = gameReducer(duelFlying, {
+      type: 'END_SHOT',
+      status: 'hit_planet',
+      shooter: 'player1',
+      finalTrail: duelFlying.trail,
+    });
+    expect(duelEnded.projectileAccel).toEqual({ ax: 0, ay: 0 });
+    expect(duelEnded.isDraggingAim).toBe(false);
+  });
+
+  it('clears enemy flight state, projectileAccel, and isDraggingAim on REMATCH_DUEL', () => {
+    const dirtyDuel = {
+      ...initialGameState,
+      gameMode: 'duel',
+      turnOwner: 'player2',
+      gameStatus: 'p1_win',
+      roundCompleted: true,
+      showEndSummary: true,
+      p1Score: 1,
+      p2Score: 2,
+      projectileAccel: { ax: 2, ay: -1 },
+      isDraggingAim: true,
+      enemyAimInfo: { angleDeg: 180, power: 40 },
+      enemyProjectilePos: { x: 400, y: 250 },
+      enemyProjectileVel: { x: -5, y: 1 },
+      enemyTrail: [{ x: 800, y: 300 }, { x: 400, y: 250 }],
+    };
+
+    const rematched = gameReducer(dirtyDuel, { type: 'REMATCH_DUEL' });
+    expect(rematched.enemyAimInfo).toBeNull();
+    expect(rematched.enemyProjectilePos).toBeNull();
+    expect(rematched.enemyProjectileVel).toBeNull();
+    expect(rematched.enemyTrail).toEqual([]);
+    expect(rematched.projectileAccel).toEqual({ ax: 0, ay: 0 });
+    expect(rematched.isDraggingAim).toBe(false);
+    expect(rematched.p1Score).toBe(1);
+    expect(rematched.p2Score).toBe(2);
   });
 });

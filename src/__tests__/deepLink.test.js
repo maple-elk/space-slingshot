@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { parseDeepLinkQuery, buildDeepLinkUrl, copyDeepLinkToClipboard } from '../utils/deepLink';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  parseDeepLinkQuery,
+  buildDeepLinkUrl,
+  syncUrlWithState,
+} from '../utils/deepLink';
 import { createInitialGameState } from '../game/gameReducer';
 
 describe('Deep Link Utility', () => {
@@ -179,5 +183,104 @@ describe('Deep Link Utility', () => {
     const rebuiltUrl = buildDeepLinkUrl(state, state.level.seed);
     expect(rebuiltUrl).toContain('tier=singularity');
     expect(rebuiltUrl).toContain(`seed=${singularitySeed}`);
+  });
+
+  it('omits default false flags (worm=0, pulsar=0, booster=0, shield=0) and redundant duel params while preserving =0 parsing', () => {
+    const defaultPuzzleUrl = buildDeepLinkUrl(
+      {
+        gameMode: 'puzzle',
+        mapGenerationMode: 'random',
+        enableBlackHoles: false,
+        enableAsteroids: false,
+        enableWormholes: false,
+        enablePulsars: false,
+        enableBoosters: false,
+        enableShields: false,
+        enableEnemyShip: false,
+      },
+      1234,
+      false,
+      'https://example.com/'
+    );
+    expect(defaultPuzzleUrl).toBe('https://example.com/?seed=1234');
+
+    const defaultDuelUrl = buildDeepLinkUrl(
+      {
+        gameMode: 'duel',
+        mapGenerationMode: 'duel',
+        enableEnemyShip: true,
+        enableWormholes: false,
+        enablePulsars: false,
+        enableBoosters: false,
+        enableShields: false,
+      },
+      5678,
+      false,
+      'https://example.com/'
+    );
+    expect(defaultDuelUrl).toBe('https://example.com/?gameMode=duel&seed=5678');
+
+    const enabledUrl = buildDeepLinkUrl(
+      {
+        enableWormholes: true,
+        enablePulsars: true,
+        enableBoosters: true,
+        enableShields: true,
+      },
+      99,
+      false,
+      'https://example.com/'
+    );
+    expect(enabledUrl).toContain('worm=1');
+    expect(enabledUrl).toContain('pulsar=1');
+    expect(enabledUrl).toContain('booster=1');
+    expect(enabledUrl).toContain('shield=1');
+
+    // Backwards compatibility: explicit =0 still parses as false
+    const legacyParsed = parseDeepLinkQuery('?worm=0&pulsar=0&booster=0&shield=0');
+    expect(legacyParsed.parsedSettings.enableWormholes).toBe(false);
+    expect(legacyParsed.parsedSettings.enablePulsars).toBe(false);
+    expect(legacyParsed.parsedSettings.enableBoosters).toBe(false);
+    expect(legacyParsed.parsedSettings.enableShields).toBe(false);
+  });
+
+  it('syncUrlWithState skips redundant history.replaceState calls when URL is unchanged', () => {
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    const state = { gameMode: 'puzzle', mapGenerationMode: 'random' };
+    const expectedUrl = buildDeepLinkUrl(state, 4242, false);
+
+    window.history.replaceState(null, '', expectedUrl);
+    replaceSpy.mockClear();
+
+    syncUrlWithState(state, 4242, false);
+    expect(replaceSpy).not.toHaveBeenCalled();
+
+    syncUrlWithState(state, 9999, false);
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    replaceSpy.mockRestore();
+  });
+
+  it('normalizes conflicting ?gameMode=duel&mode=random (and preset) to duel mode', () => {
+    const randomHybrid = parseDeepLinkQuery('?gameMode=duel&mode=random');
+    expect(randomHybrid.parsedSettings.gameMode).toBe('duel');
+    expect(randomHybrid.parsedSettings.mapGenerationMode).toBe('duel');
+
+    const presetHybrid = parseDeepLinkQuery('?gameMode=duel&mode=preset');
+    expect(presetHybrid.parsedSettings.gameMode).toBe('duel');
+    expect(presetHybrid.parsedSettings.mapGenerationMode).toBe('duel');
+
+    const hydrated = createInitialGameState('?gameMode=duel&mode=random&seed=4242');
+    expect(hydrated.gameMode).toBe('duel');
+    expect(hydrated.mapGenerationMode).toBe('duel');
+    expect(hydrated.level.generationMode).toBe('duel');
+    expect(hydrated.turnOwner).toBe('player1');
+
+    const rebuilt = buildDeepLinkUrl(
+      { gameMode: 'duel', mapGenerationMode: 'random' },
+      4242,
+      false,
+      'https://example.com/'
+    );
+    expect(rebuilt).toBe('https://example.com/?gameMode=duel&seed=4242');
   });
 });

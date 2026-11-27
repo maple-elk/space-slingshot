@@ -1,4 +1,30 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
+
+function tryGetSVGCoordinates(svg, e) {
+  if (
+    !svg ||
+    !e ||
+    typeof svg.createSVGPoint !== 'function' ||
+    typeof svg.getScreenCTM !== 'function'
+  ) {
+    return null;
+  }
+  const ctm = svg.getScreenCTM();
+  if (!ctm || typeof ctm.inverse !== 'function') return null;
+  try {
+    const inv = ctm.inverse();
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX ?? 0;
+    pt.y = e.clientY ?? 0;
+    const transformed = pt.matrixTransform(inv);
+    if (!transformed || !Number.isFinite(transformed.x) || !Number.isFinite(transformed.y)) {
+      return null;
+    }
+    return transformed;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Converts screen pointer event to SVG viewBox coordinates
@@ -7,22 +33,20 @@ import { useEffect, useCallback } from 'react';
  * @returns {{x: number, y: number}}
  */
 export function getSVGCoordinates(svg, e) {
-  if (!svg) return { x: 0, y: 0 };
-  const pt = svg.createSVGPoint();
-  pt.x = e.clientX;
-  pt.y = e.clientY;
-  return pt.matrixTransform(svg.getScreenCTM().inverse());
+  return tryGetSVGCoordinates(svg, e) ?? { x: 0, y: 0 };
 }
 
 /**
- * Calculates launch angle (degrees) and power (10 to 100) from pointer position relative to ship
+ * Calculates launch angle (degrees) and power (10 to 60) from pointer position relative to ship
  * @param {{x: number, y: number}} coords 
  * @param {{x: number, y: number}} ship 
  * @returns {{angle: number, power: number}}
  */
 export function calculateAimFromPointer(coords, ship) {
-  const dx = coords.x - ship.x;
-  const dy = coords.y - ship.y;
+  const sx = ship?.x ?? 0;
+  const sy = ship?.y ?? 0;
+  const dx = coords.x - sx;
+  const dy = coords.y - sy;
 
   const rad = Math.atan2(dy, dx);
   const angle = Math.round(((rad * 180) / Math.PI + 360) % 360);
@@ -42,6 +66,7 @@ export function useGameInput({
   enemyShip,
   isSimulating,
   turnOwner,
+  gameMode,
   roundCompleted,
   gameStatus,
   angle,
@@ -54,11 +79,20 @@ export function useGameInput({
 }) {
   const isHumanTurn = turnOwner === 'player' || turnOwner === 'player1' || turnOwner === 'player2';
   const activeShip = (turnOwner === 'player2' && enemyShip) ? enemyShip : ship;
+  const isDraggingRef = useRef(false);
+
+  useEffect(() => {
+    if (isSimulating || !isHumanTurn || roundCompleted) {
+      isDraggingRef.current = false;
+    }
+  }, [isSimulating, isHumanTurn, roundCompleted]);
 
   const updateAimFromPointer = useCallback(
     (e) => {
       if (isSimulating || !isHumanTurn || roundCompleted) return;
-      const coords = getSVGCoordinates(svgRef.current, e);
+      const svg = svgRef?.current;
+      const coords = tryGetSVGCoordinates(svg, e);
+      if (!coords) return;
       const aim = calculateAimFromPointer(coords, activeShip);
       dispatch({ type: 'SET_AIM', angle: aim.angle, power: aim.power });
     },
@@ -67,10 +101,16 @@ export function useGameInput({
 
   const handlePointerDown = useCallback(
     (e) => {
-      if (isSimulating || !isHumanTurn || roundCompleted) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (isSimulating || !isHumanTurn || roundCompleted || isDraggingRef.current) return;
+      isDraggingRef.current = true;
       dispatch({ type: 'SET_IS_DRAGGING_AIM', value: true });
-      if (e.target && typeof e.target.setPointerCapture === 'function') {
-        e.target.setPointerCapture(e.pointerId);
+      if (e.target && typeof e.target.setPointerCapture === 'function' && e.pointerId !== undefined) {
+        try {
+          e.target.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore environments where pointer capture is unavailable
+        }
       }
       updateAimFromPointer(e);
     },
@@ -79,20 +119,23 @@ export function useGameInput({
 
   const handlePointerMove = useCallback(
     (e) => {
-      if (isDraggingAim && !isSimulating) {
+      if ((isDraggingAim || isDraggingRef.current) && !isSimulating && isHumanTurn && !roundCompleted) {
         updateAimFromPointer(e);
       }
     },
-    [isDraggingAim, isSimulating, updateAimFromPointer]
+    [isDraggingAim, isSimulating, isHumanTurn, roundCompleted, updateAimFromPointer]
   );
 
   const handlePointerUp = useCallback(
     (e) => {
-      if (isDraggingAim) {
-        if (e.target && typeof e.target.releasePointerCapture === 'function') {
+      if (isDraggingAim || isDraggingRef.current) {
+        isDraggingRef.current = false;
+        if (e?.target && typeof e.target.releasePointerCapture === 'function' && e.pointerId !== undefined) {
           try {
             e.target.releasePointerCapture(e.pointerId);
-          } catch (err) {}
+          } catch {
+            // Ignore pointer capture release errors
+          }
         }
         dispatch({ type: 'SET_IS_DRAGGING_AIM', value: false });
       }
@@ -100,19 +143,41 @@ export function useGameInput({
     [isDraggingAim, dispatch]
   );
 
+  // Global pointerup/pointercancel safety net while dragging
+  useEffect(() => {
+    if (!isDraggingAim) return;
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [isDraggingAim, handlePointerUp]);
+
   // Keyboard Navigation & Hotkeys
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (
+        e.target &&
+        (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
       if (e.code === 'Space' || e.key === ' ') {
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
-          return;
-        }
         if (e.target && e.target.tagName === 'BUTTON') {
           e.target.blur();
         }
         e.preventDefault();
         if (roundCompleted) {
-          handleNewLevel();
+          const isDuel = gameMode
+            ? gameMode === 'duel'
+            : (turnOwner === 'player1' || turnOwner === 'player2');
+          if (isDuel) {
+            dispatch({ type: 'REMATCH_DUEL' });
+          } else {
+            handleNewLevel();
+          }
         } else if (isSimulating || gameStatus === 'enemy_flying') {
           handleStopFlight();
         } else if (isHumanTurn) {
@@ -146,6 +211,7 @@ export function useGameInput({
     handleLaunch,
     isSimulating,
     gameStatus,
+    gameMode,
     isHumanTurn,
     turnOwner,
     roundCompleted,
@@ -160,5 +226,6 @@ export function useGameInput({
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerCancel: handlePointerUp,
   };
 }

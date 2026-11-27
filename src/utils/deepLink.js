@@ -60,12 +60,15 @@ export function parseDeepLinkQuery(searchString) {
 
   const modeParam = params.get('mode');
   if (modeParam && ['random', 'preset', 'runtime_scored', 'duel'].includes(modeParam.toLowerCase())) {
-    if (modeParam.toLowerCase() === 'duel') {
+    const normalizedMode = modeParam.toLowerCase();
+    if (normalizedMode === 'duel' || parsed.gameMode === 'duel') {
       parsed.gameMode = 'duel';
       parsed.mapGenerationMode = 'duel';
     } else {
-      parsed.mapGenerationMode = modeParam.toLowerCase();
+      parsed.mapGenerationMode = normalizedMode;
     }
+  } else if (parsed.gameMode === 'duel') {
+    parsed.mapGenerationMode = 'duel';
   }
 
   // Tier
@@ -173,7 +176,9 @@ export function buildDeepLinkUrl(state = {}, levelSeed = null, isConfigOpen = fa
   if (gameMode === 'duel') params.set('gameMode', 'duel');
 
   const mode = state.mapGenerationMode || state.level?.generationMode;
-  if (mode && mode !== 'random') params.set('mode', mode);
+  if (gameMode !== 'duel' && mode && mode !== 'random') {
+    params.set('mode', mode);
+  }
 
   const tier = state.difficultyTier || 'auto';
   if (tier !== 'auto') params.set('tier', tier);
@@ -201,9 +206,9 @@ export function buildDeepLinkUrl(state = {}, levelSeed = null, isConfigOpen = fa
     params.set('mass', String(state.massMult));
   }
 
-  const isExtremeOrNightmare = tier === 'extreme' || tier === 'nightmare';
+  const isExtremeOrNightmare = tier === 'extreme' || tier === 'nightmare' || tier === 'singularity';
 
-  if (state.enableEnemyShip === true) params.set('enemy', '1');
+  if (state.enableEnemyShip === true && gameMode !== 'duel') params.set('enemy', '1');
   else if (state.enableEnemyShip === false && isExtremeOrNightmare) params.set('enemy', '0');
 
   if (state.enableBlackHoles === true) params.set('bh', '1');
@@ -213,16 +218,12 @@ export function buildDeepLinkUrl(state = {}, levelSeed = null, isConfigOpen = fa
   else if (state.enableAsteroids === false && isExtremeOrNightmare) params.set('ast', '0');
 
   if (state.enableWormholes === true) params.set('worm', '1');
-  else if (state.enableWormholes === false) params.set('worm', '0');
 
   if (state.enablePulsars === true) params.set('pulsar', '1');
-  else if (state.enablePulsars === false) params.set('pulsar', '0');
 
   if (state.enableBoosters === true) params.set('booster', '1');
-  else if (state.enableBoosters === false) params.set('booster', '0');
 
   if (state.enableShields === true) params.set('shield', '1');
-  else if (state.enableShields === false) params.set('shield', '0');
 
   if (state.showGravityVectors === true) params.set('vectors', '1');
   if (state.showGravityGradients === false) params.set('gradients', '0');
@@ -251,6 +252,8 @@ export function syncUrlWithState(state, levelSeed = null, isConfigOpen = false) 
   if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
 
   const newUrl = buildDeepLinkUrl(state, levelSeed, isConfigOpen);
+  const currentUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+  if (newUrl === currentUrl) return;
   window.history.replaceState(null, '', newUrl);
 }
 

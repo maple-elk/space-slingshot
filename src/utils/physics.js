@@ -19,13 +19,157 @@ export function mulberry32(seed) {
   };
 }
 
-import { analyzeLevelSolutions, evaluateMapDifficulty } from '../game/ai/levelSolver.js';
+import {
+  analyzeLevelSolutions,
+  evaluateMapDifficulty,
+  verifyDuelLevelSolvability,
+} from '../game/ai/levelSolver.js';
 import { getGoldenPreset } from '../game/data/presetRegistry.js';
 
 // Headless level solvability verification helper
 export function verifyLevelSolvability(level, gravityG = DEFAULT_G) {
-  const res = analyzeLevelSolutions(level, { gravityG, angleSteps: 72, powerSteps: 5 });
+  const res = analyzeLevelSolutions(level, {
+    gravityG,
+    angleSteps: 72,
+    powerSteps: 5,
+    recordPoints: false,
+    maxSolutions: 1,
+  });
   return res.solutionCount > 0;
+}
+
+const DUEL_PLANET_COLORS = [
+  { fill: '#3b82f6', glow: 'rgba(59, 130, 246, 0.35)', name: 'Oceanus' },
+  { fill: '#ef4444', glow: 'rgba(239, 68, 68, 0.35)', name: 'Ares Prime' },
+  { fill: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.35)', name: 'Nebula Alpha' },
+  { fill: '#f59e0b', glow: 'rgba(245, 158, 11, 0.35)', name: 'Helios Jr' },
+  { fill: '#10b981', glow: 'rgba(16, 185, 129, 0.35)', name: 'Verdant' },
+];
+
+// Deterministic symmetric duel fallback when random attempts exhaust
+function buildSymmetricDuelFallback({ baseSeed, boardScale, gravityG, config, sW, sH }) {
+  const marginX = 80 * boardScale;
+  const marginYTop = 80 * boardScale;
+  const marginYBottom = 110 * boardScale;
+  const minX = marginX;
+  const maxX = sW - marginX;
+  const minY = marginYTop;
+  const maxY = sH - marginYBottom;
+
+  const ship = {
+    x: Math.round(160 * boardScale),
+    y: Math.round(300 * boardScale),
+  };
+  const target = {
+    x: Math.round(800 * boardScale),
+    y: Math.round(300 * boardScale),
+    radius: 24,
+  };
+  const enemyShip = {
+    id: 'enemy_1',
+    x: target.x,
+    y: target.y,
+    radius: 20,
+    status: 'active',
+    name: 'Player 2 Ship',
+  };
+
+  const baseMassMult = config.massMult ? Number(config.massMult) : 1.0;
+  const clampedMassMult = Math.min(baseMassMult, 1.5);
+  const blackHoles = [];
+  if (config.enableBlackHoles) {
+    const bhY = Math.max(
+      minY + 30 * boardScale,
+      Math.min(maxY - 30 * boardScale, 175 * boardScale)
+    );
+    blackHoles.push({
+      id: 'bh_1',
+      x: Math.round(480 * boardScale),
+      y: Math.round(bhY),
+      radius: 18,
+      eventRadius: 40,
+      mass: 50 * clampedMassMult,
+    });
+  }
+
+  const countSetting = config.planetCount || 'auto';
+  const requestedPlanets =
+    countSetting === 'auto' ? 2 : Math.max(1, Math.min(5, Number(countSetting)));
+  const outerSlots = [
+    { x: 330, y: 115 },
+    { x: 630, y: 465 },
+    { x: 330, y: 465 },
+    { x: 630, y: 115 },
+    { x: 480, y: 475 },
+  ];
+  const planets = outerSlots.slice(0, requestedPlanets).map((slot, idx) => {
+    const theme = DUEL_PLANET_COLORS[idx % DUEL_PLANET_COLORS.length];
+    return {
+      id: idx + 1,
+      x: Math.round(Math.max(minX, Math.min(maxX, slot.x * boardScale))),
+      y: Math.round(Math.max(minY, Math.min(maxY, slot.y * boardScale))),
+      radius: 28,
+      mass: Math.round(36 * clampedMassMult),
+      fill: theme.fill,
+      glow: theme.glow,
+      name: theme.name,
+    };
+  });
+
+  const fallback = {
+    seed: baseSeed,
+    ship,
+    target,
+    planets,
+    blackHoles,
+    asteroids: [],
+    wormholes: [],
+    pulsars: [],
+    boosters: [],
+    shields: [],
+    enemyShip,
+    generationMode: 'duel',
+  };
+
+  const duelMaxFrames = Math.round(600 * Math.max(1, boardScale));
+  const checkOpts = {
+    angleSteps: 72,
+    powerMin: 25,
+    powerMax: 60,
+    powerSteps: 5,
+    maxFrames: duelMaxFrames,
+    minSolutions: 1,
+    earlyExit: true,
+  };
+
+  let check = verifyDuelLevelSolvability(fallback, gravityG, checkOpts);
+  while (!check.viable && fallback.planets.length > 0) {
+    fallback.planets.pop();
+    check = verifyDuelLevelSolvability(fallback, gravityG, checkOpts);
+  }
+  if (!check.viable && fallback.blackHoles.length > 0) {
+    fallback.blackHoles[0].y = Math.round(Math.max(minY + 25 * boardScale, 115 * boardScale));
+    fallback.blackHoles[0].mass = 40;
+    check = verifyDuelLevelSolvability(fallback, gravityG, checkOpts);
+  }
+  if (!check.viable && fallback.blackHoles.length > 0) {
+    const calibratedMass = Math.max(
+      3,
+      Math.round(40 * Math.min(1, 400 / Math.max(400, gravityG)) * Math.min(1, boardScale * boardScale))
+    );
+    fallback.blackHoles[0].mass = calibratedMass;
+    check = verifyDuelLevelSolvability(fallback, gravityG, checkOpts);
+    while (!check.viable && fallback.blackHoles.length > 0 && fallback.blackHoles[0].mass > 1) {
+      fallback.blackHoles[0].mass = Math.max(1, Math.floor(fallback.blackHoles[0].mass * 0.5));
+      check = verifyDuelLevelSolvability(fallback, gravityG, checkOpts);
+    }
+  }
+
+  fallback.duelViability = {
+    p1Solutions: check.p1Analysis.solutionCount,
+    p2Solutions: check.p2Analysis.solutionCount,
+  };
+  return fallback;
 }
 
 // Generate random level layout with 360° rotational variety, obstacle occlusion, and guaranteed solvability
@@ -76,7 +220,16 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
       if (config.enableBlackHoles === false) {
         level.blackHoles = [];
       } else if (config.enableBlackHoles && (!level.blackHoles || level.blackHoles.length === 0)) {
-        level.blackHoles = [{ id: 'bh1', x: 480, y: 300, radius: 25, mass: 1200, fill: '#000000', glow: 'rgba(168, 85, 247, 0.6)' }];
+        level.blackHoles = [{
+          id: 'bh_1',
+          x: 480,
+          y: 300,
+          radius: 18,
+          eventRadius: 46,
+          mass: 220,
+          fill: '#000000',
+          glow: 'rgba(168, 85, 247, 0.6)',
+        }];
       }
       return level;
     }
@@ -92,13 +245,15 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
     singularity: 400,
     auto: 15,
   };
-  const maxAttempts = budgetMap[requestedTier] || 15;
+  const maxAttempts = mode === 'duel' ? 35 : (budgetMap[requestedTier] || 15);
 
   const TIER_RANKS = { easy: 1, medium: 2, hard: 3, extreme: 4, nightmare: 5, singularity: 6, unrated: 99 };
   const targetRank = TIER_RANKS[requestedTier] || 0;
 
   let bestLevel = null;
   let bestScoreDiff = Infinity;
+  let bestMinSide = 0;
+  let bestTotalBoth = 0;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const currentSeed = (baseSeed + attempt * 10007) & 0x7fffffff;
@@ -114,7 +269,9 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
         : Math.max(1, Math.min(5, Number(countSetting)));
 
     const baseMassMult = config.massMult ? Number(config.massMult) : 1.0;
-    const massMult = isWildMix ? baseMassMult * (0.8 + rng() * 1.4) : (isExtremeOrNightmare ? baseMassMult * 1.6 : baseMassMult);
+    const massMult = mode === 'duel'
+      ? baseMassMult
+      : (isWildMix ? baseMassMult * (0.8 + rng() * 1.4) : (isExtremeOrNightmare ? baseMassMult * 1.6 : baseMassMult));
 
     // Canvas Playable Boundaries (clear of edges & bottom HUD)
     const marginX = 80 * boardScale;
@@ -154,10 +311,10 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
       ty = Math.max(minY, Math.min(maxY, ty));
 
       if (mode === 'duel') {
-        sx = 140 + rng() * 60;
-        sy = 220 + rng() * 160;
-        tx = 760 + rng() * 60;
-        ty = 220 + rng() * 160;
+        sx = (140 + rng() * 60) * boardScale;
+        sy = (220 + rng() * 160) * boardScale;
+        tx = (760 + rng() * 60) * boardScale;
+        ty = (220 + rng() * 160) * boardScale;
         validPair = true;
       } else {
         const dist = Math.hypot(tx - sx, ty - sy);
@@ -193,17 +350,58 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
     ];
 
     const isPositionOccupied = (x, y, minClearance = 80 * Math.sqrt(boardScale)) => {
-      if (Math.hypot(x - target.x, y - target.y) < minClearance) return true;
-      if (Math.hypot(x - ship.x, y - ship.y) < minClearance + 10) return true;
+      const shipClearance = mode === 'duel'
+        ? Math.max(minClearance, 105 * Math.sqrt(boardScale))
+        : minClearance;
+      if (Math.hypot(x - target.x, y - target.y) < shipClearance) return true;
+      if (Math.hypot(x - ship.x, y - ship.y) < shipClearance + 10) return true;
       for (const item of occupiedList) {
         if (Math.hypot(x - item.x, y - item.y) < minClearance + item.radius) return true;
       }
       return false;
     };
 
+    const duelEnableBlackHoles = mode === 'duel' ? Boolean(config.enableBlackHoles) : false;
+
+    // Place Duel Black Hole BEFORE planets on/near the perpendicular bisector with calibrated mass
+    if (mode === 'duel' && duelEnableBlackHoles) {
+      const mx = (ship.x + target.x) / 2;
+      const my = (ship.y + target.y) / 2;
+      const dx = target.x - ship.x;
+      const dy = target.y - ship.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const px = -uy;
+      const py = ux;
+      const side = rng() > 0.5 ? 1 : -1;
+      const perpOffset = side * (75 + rng() * 85) * boardScale;
+      const alongOffset = (rng() - 0.5) * 35 * boardScale;
+      const bx = Math.max(
+        minX + 60 * boardScale,
+        Math.min(maxX - 60 * boardScale, mx + px * perpOffset + ux * alongOffset)
+      );
+      const by = Math.max(
+        minY + 30 * boardScale,
+        Math.min(maxY - 30 * boardScale, my + py * perpOffset + uy * alongOffset)
+      );
+      const bh = {
+        id: 'bh_1',
+        x: Math.round(bx),
+        y: Math.round(by),
+        radius: 18,
+        eventRadius: 40,
+        mass: 55 * massMult,
+      };
+      blackHoles.push(bh);
+      occupiedList.push(bh);
+    }
+
     // Select Archetype Placement Pattern
     const archetypes = ['slalom_gate', 'saddle_funnel', 'anchor_block', 'random_scatter', 'cluster'];
-    const selectedArchetype = isWildMix ? archetypes[Math.floor(rng() * archetypes.length)] : 'slalom_gate';
+    const selectedArchetype = mode === 'duel' && duelEnableBlackHoles
+      ? 'random_scatter'
+      : (isWildMix ? archetypes[Math.floor(rng() * archetypes.length)] : 'slalom_gate');
 
     for (let i = 0; i < numPlanets; i++) {
       let px, py, radius, mass;
@@ -255,8 +453,10 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
       occupiedList.push(planetObj);
     }
 
-    // Optional Phenomena Mix
-    const shouldEnableBlackHoles = config.enableBlackHoles ?? (isWildMix ? rng() < 0.35 : (isExtremeOrNightmare && rng() > 0.5));
+    // Optional Phenomena Mix (1P black holes stay post-planet with 220*massMult, eventRadius 46)
+    const shouldEnableBlackHoles = mode === 'duel'
+      ? false
+      : (config.enableBlackHoles ?? (isWildMix ? rng() < 0.35 : (isExtremeOrNightmare && rng() > 0.5)));
     if (shouldEnableBlackHoles) {
       let bx, by;
       let attempts = 0;
@@ -434,7 +634,43 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
     candidateLevel.generationMode = mode;
 
     if (mode === 'duel') {
-      return candidateLevel;
+      const duelMaxFrames = Math.round(600 * Math.max(1, boardScale));
+      const minSolutions = attempt < 20 ? 2 : 1;
+      const duelCheck = verifyDuelLevelSolvability(candidateLevel, gravityG, {
+        angleSteps: 72,
+        powerMin: 25,
+        powerMax: 60,
+        powerSteps: 5,
+        maxFrames: duelMaxFrames,
+        minSolutions,
+        earlyExit: true,
+      });
+      if (duelCheck.viable) {
+        candidateLevel.duelViability = {
+          p1Solutions: duelCheck.p1Analysis.solutionCount,
+          p2Solutions: duelCheck.p2Analysis.solutionCount,
+        };
+        return candidateLevel;
+      }
+      const minSide = Math.min(
+        duelCheck.p1Analysis.solutionCount,
+        duelCheck.p2Analysis.solutionCount
+      );
+      const totalBoth =
+        duelCheck.p1Analysis.solutionCount + duelCheck.p2Analysis.solutionCount;
+      if (
+        minSide > 0 &&
+        (minSide > bestMinSide || (minSide === bestMinSide && totalBoth > bestTotalBoth))
+      ) {
+        candidateLevel.duelViability = {
+          p1Solutions: duelCheck.p1Analysis.solutionCount,
+          p2Solutions: duelCheck.p2Analysis.solutionCount,
+        };
+        bestLevel = candidateLevel;
+        bestMinSide = minSide;
+        bestTotalBoth = totalBoth;
+      }
+      continue;
     }
 
     // Rule 5: Solvability & Difficulty Verification Pass
@@ -471,6 +707,10 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
   }
 
   if (bestLevel) {
+    if (mode === 'duel') {
+      bestLevel.generationMode = 'duel';
+      return bestLevel;
+    }
     if (!bestLevel.difficultyRating) {
       bestLevel.difficultyRating = evaluateMapDifficulty(bestLevel, { gravityG });
     }
@@ -478,11 +718,15 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
     return bestLevel;
   }
 
+  if (mode === 'duel') {
+    return buildSymmetricDuelFallback({ baseSeed, boardScale, gravityG, config, sW, sH });
+  }
+
   return null;
 }
 
 // 3-Archetype Enemy AI Aiming Trajectory Generator
-export function calculateEnemyAim(enemyShip, playerShip, level, gravityG = DEFAULT_G) {
+export function calculateEnemyAim(enemyShip, playerShip, level, _gravityG = DEFAULT_G) {
   if (!enemyShip || enemyShip.status !== 'active') return null;
 
   const dx = playerShip.x - enemyShip.x;
@@ -631,7 +875,8 @@ export function updateProjectilePhysics(
   dt = 0.016,
   gravityG = DEFAULT_G,
   simSpeedScale = 1.0,
-  warpCooldown = 0
+  warpCooldown = 0,
+  boostedIds = null
 ) {
   const { ax, ay } = calculateGravitationalAccel(pos.x, pos.y, level, gravityG);
   const SPEED_FACTOR = 0.55 * simSpeedScale;
@@ -648,12 +893,20 @@ export function updateProjectilePhysics(
     }
   }
 
-  // 2. Booster Speed Gate Pass-Through
+  // 2. Booster Speed Gate Pass-Through (pure via boostedIds Set, zero level mutation)
+  let boosted = false;
   for (const b of boosters) {
-    if (Math.hypot(pos.x - b.x, pos.y - b.y) <= b.radius && !b.boostedThisShot) {
+    const boosterKey = b.id !== undefined ? b.id : b;
+    if (
+      Math.hypot(pos.x - b.x, pos.y - b.y) <= b.radius &&
+      (!boostedIds || !boostedIds.has(boosterKey))
+    ) {
       vx *= b.boostMult;
       vy *= b.boostMult;
-      b.boostedThisShot = true;
+      boosted = true;
+      if (boostedIds) {
+        boostedIds.add(boosterKey);
+      }
     }
   }
 
@@ -663,15 +916,30 @@ export function updateProjectilePhysics(
   };
 
   let newWarpCooldown = Math.max(0, warpCooldown - 1);
+  let warped = false;
 
-  // 3. Wormhole Portal Teleportation
+  // 3. Wormhole Portal Teleportation (rim-exit placement + speed-adaptive cooldown)
   if (wormholes.length >= 2 && newWarpCooldown === 0) {
     for (const w of wormholes) {
       if (Math.hypot(nPos.x - w.x, nPos.y - w.y) <= w.radius) {
         const destPortal = wormholes.find((item) => item.id === w.pairId);
         if (destPortal) {
-          nPos = { x: destPortal.x, y: destPortal.y };
-          newWarpCooldown = 30; // 30 frames warp cooldown
+          const speed = Math.hypot(vx, vy);
+          const exitOffset = (destPortal.radius || 22) + 2;
+          if (speed > 1e-6) {
+            nPos = {
+              x: destPortal.x + (vx / speed) * exitOffset,
+              y: destPortal.y + (vy / speed) * exitOffset,
+            };
+          } else {
+            nPos = { x: destPortal.x, y: destPortal.y };
+          }
+          const stepPerFrame = speed * dt * 35 * SPEED_FACTOR;
+          newWarpCooldown = Math.max(
+            30,
+            Math.min(90, Math.ceil(((destPortal.radius || 22) + 6) / Math.max(stepPerFrame, 0.2)))
+          );
+          warped = true;
           break;
         }
       }
@@ -683,12 +951,21 @@ export function updateProjectilePhysics(
     vel: { x: vx, y: vy },
     accel: { ax, ay },
     warpCooldown: newWarpCooldown,
+    warped,
+    boosted,
   };
 }
 
 // Check collisions: 'target', 'hit_enemy', 'hit_player', 'hit_p1', 'hit_p2', 'planet', 'black_hole', 'shield_bounce', 'out_of_bounds', or 'none'
-export function checkCollisions(pos, vel, level, shooter = 'player', width = 960, height = 600) {
+export function checkCollisions(pos, vel, level, shooter = 'player', _width = 960, _height = 600) {
   const { target, ship, enemyShip, planets = [], blackHoles = [], shields = [] } = level;
+
+  const isDuelShot =
+    level.generationMode === 'duel' || shooter === 'player1' || shooter === 'player2';
+  const p2HitRadius = isDuelShot
+    ? (enemyShip?.radius || 20) + 4
+    : (enemyShip?.radius || 20) + 6;
+  const p1HitRadius = isDuelShot ? (ship?.radius || 20) + 4 : 18;
 
   // Check target hit (only in single player puzzle mode)
   if (level.generationMode !== 'duel' && shooter === 'player' && target && Math.hypot(pos.x - target.x, pos.y - target.y) <= target.radius + 6) {
@@ -700,7 +977,7 @@ export function checkCollisions(pos, vel, level, shooter = 'player', width = 960
     (shooter === 'player' || shooter === 'player1') &&
     enemyShip &&
     enemyShip.status === 'active' &&
-    Math.hypot(pos.x - enemyShip.x, pos.y - enemyShip.y) <= enemyShip.radius + 6
+    Math.hypot(pos.x - enemyShip.x, pos.y - enemyShip.y) <= p2HitRadius
   ) {
     return { type: shooter === 'player1' ? 'hit_p2' : 'hit_enemy', name: enemyShip.name || 'Enemy Interceptor' };
   }
@@ -709,7 +986,7 @@ export function checkCollisions(pos, vel, level, shooter = 'player', width = 960
   if (
     (shooter === 'enemy' || shooter === 'player2') &&
     ship &&
-    Math.hypot(pos.x - ship.x, pos.y - ship.y) <= 18
+    Math.hypot(pos.x - ship.x, pos.y - ship.y) <= p1HitRadius
   ) {
     return { type: shooter === 'player2' ? 'hit_p1' : 'hit_player', name: 'Player 1 Ship' };
   }
