@@ -77,7 +77,7 @@ if (stage === 1) {
   if (fs.existsSync(jsonPath)) {
     try {
       baseline = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-    } catch (err) {
+    } catch {
       // Ignore baseline if parsing fails
     }
   }

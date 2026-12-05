@@ -26,6 +26,8 @@ dist-ssr
 # Sensitive & Environment Files
 .env
 .env.*
+!.env.example
+!.env.template
 .gemini/
 .agents/teamwork/
 .vite/

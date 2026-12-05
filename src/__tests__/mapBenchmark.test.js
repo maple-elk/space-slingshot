@@ -6,7 +6,7 @@ import {
   calculateStats,
 } from '../game/ai/benchmarkRunner.js';
 import { analyzeJitterSensitivity } from '../game/ai/jitterSensitivityAnalyzer.js';
-import { simulateCombatDuel, evaluateCombatBalance } from '../game/ai/combatSimulator.js';
+import { evaluateCombatBalance } from '../game/ai/combatSimulator.js';
 
 describe('Map Generator & Difficulty Assessment Benchmark Suite (Round 2)', () => {
   it('calculateStats handles numerical arrays correctly', () => {

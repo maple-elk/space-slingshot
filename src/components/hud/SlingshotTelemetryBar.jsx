@@ -1,38 +1,22 @@
 import React from 'react';
-import { Eye, EyeOff, Sliders, Maximize2, Minimize2, RotateCcw, Volume2, VolumeX, Play, Compass } from 'lucide-react';
+import { Sliders, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 
 export function SlingshotTelemetryBar({
-  targetDist,
-  currentSpeed,
-  netAccelMag,
   score,
-  gameStatus,
-  enemyAimInfo,
   pastTrails,
-  showAllPastTrails,
-  onTogglePastTrails,
-  onNewLevel,
   onToggleConfig,
   isConfigOpen,
   soundEnabled,
   onToggleSound,
   isFullscreen,
   onToggleFullscreen,
-  angle = 335,
-  power = 55,
-  isSimulating = false,
   turnOwner = 'player',
-  roundCompleted = false,
-  dispatch,
-  handleLaunch,
-  handleStopFlight,
   level,
   gameMode = 'puzzle',
   onToggleGameMode,
   p1Score = 0,
   p2Score = 0,
 }) {
-  const isLaunchDisabled = isSimulating || (turnOwner !== 'player' && turnOwner !== 'player1' && turnOwner !== 'player2') || roundCompleted;
   const isDuel = gameMode === 'duel' || level?.generationMode === 'duel';
 
   return (

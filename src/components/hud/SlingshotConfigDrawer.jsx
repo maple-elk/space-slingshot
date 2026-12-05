@@ -599,7 +599,7 @@ export function SlingshotConfigDrawer(props) {
                 <input
                   type="checkbox"
                   checked={showGravityVectors}
-                  onChange={(e) => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showGravityVectors' })}
+                  onChange={() => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showGravityVectors' })}
                   style={{ accentColor: '#ec4899' }}
                 />
                 <span>🪐 Planet Gravity Pull Vectors (F₁, F₂, ...)</span>
@@ -609,7 +609,7 @@ export function SlingshotConfigDrawer(props) {
                 <input
                   type="checkbox"
                   checked={showNetVector}
-                  onChange={(e) => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showNetVector' })}
+                  onChange={() => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showNetVector' })}
                   style={{ accentColor: '#ffffff' }}
                 />
                 <span>⚡ Combined Net Gravity Vector (F_net)</span>
@@ -619,7 +619,7 @@ export function SlingshotConfigDrawer(props) {
                 <input
                   type="checkbox"
                   checked={showGravityGradients}
-                  onChange={(e) => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showGravityGradients' })}
+                  onChange={() => dispatch({ type: 'TOGGLE_OVERLAY', key: 'showGravityGradients' })}
                   style={{ accentColor: '#8b5cf6' }}
                 />
                 <span>🌈 Planet Gravity Field Gradients</span>

@@ -8,8 +8,6 @@ import { BoosterRenderer } from './BoosterRenderer';
 import { ShieldRenderer } from './ShieldRenderer';
 import { EnemyShipRenderer } from './EnemyShipRenderer';
 import { TargetRenderer } from './TargetRenderer';
-import { calculateSmartEnemyAim } from '../../game/ai/enemyAISolver';
-import { simulateTrajectory } from '../../game/ai/trajectorySimulator';
 
 /**
  * SVG Space Viewport Canvas Component
@@ -32,8 +30,6 @@ export function SpaceCanvas({
   enemyTrail = [],
   enemyProjectilePos,
   projectilePos,
-  projectileVel,
-  projectileAccel,
   trail = [],
   individualVectors = [],
   netMag,

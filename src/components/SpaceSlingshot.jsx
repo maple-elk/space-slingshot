@@ -21,7 +21,6 @@ export default function SpaceSlingshot({
 }) {
   const [state, dispatch] = useReducer(gameReducer, null, () => createInitialGameState());
   const [isConfigOpen, setIsConfigOpen] = useState(() => parseDeepLinkQuery().isConfigOpen);
-  const [isGeneratingLevel, setIsGeneratingLevel] = useState(false);
   const svgRef = useRef(null);
 
   const {
@@ -92,7 +91,6 @@ export default function SpaceSlingshot({
   // Level Generator Trigger
   const handleNewLevel = useCallback(
     (customConfig) => {
-      setIsGeneratingLevel(true);
       setTimeout(() => {
         const bScale = customConfig?.boardScale !== undefined ? customConfig.boardScale : boardScale;
         const isDuel = gameMode === 'duel';
@@ -120,7 +118,6 @@ export default function SpaceSlingshot({
         dispatch({ type: 'RESET_LEVEL', newLevel: newLvl });
         resetCamera(bScale);
         gameEvents.emit('SNAP');
-        setIsGeneratingLevel(false);
       }, 50);
     },
     [

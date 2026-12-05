@@ -215,7 +215,7 @@ if (isMainThread) {
         const raw = fs.readFileSync(filePath, 'utf-8');
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) catalogs[tier] = parsed;
-      } catch (err) {}
+      } catch {}
     }
   }
 
@@ -231,8 +231,6 @@ if (isMainThread) {
 
   const chunkSize = Math.ceil(maxSeeds / numCores);
   let activeWorkers = numCores;
-  let totalEvaluated = 0;
-  let totalSolvable = 0;
   const combinedTelemetry = {
     totalEvaluated: 0,
     solvableCount: 0,
@@ -251,7 +249,7 @@ if (isMainThread) {
     }
 
     for (const res of minedResults) {
-      const { seed, evaluatedTier, score, crit, analysis, candidateLevel } = res;
+      const { evaluatedTier, score, crit, analysis, candidateLevel } = res;
       const catalog = catalogs[evaluatedTier];
       const tierCfg = TIER_CONFIG[evaluatedTier];
 
@@ -331,7 +329,7 @@ if (isMainThread) {
 
 ## 📊 High-Level Metrics
 - **Solvability Yield**: ${solvabilityYield}% (${combinedTelemetry.solvableCount} / ${combinedTelemetry.totalEvaluated} maps solvable)
-- **Average Solution Window ($\Delta \\theta$)**: ${avgWindow}°
+- **Average Solution Window ($Delta \\theta$)**: ${avgWindow}°
 - **Average Min Deflection Turn**: ${avgTurn}°
 
 ---
@@ -340,8 +338,8 @@ if (isMainThread) {
 | Criterion | Count | Percentage |
 | :--- | :--- | :--- |
 | **Turn Degree ($\theta_{\\text{turn}} > 360^\\circ$)** | ${combinedTelemetry.criterionCounts.turn_degree || 0} | ${(((combinedTelemetry.criterionCounts.turn_degree || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
-| **Solution Window Tightness ($\Delta \\theta < 2.0^\\circ$)** | ${combinedTelemetry.criterionCounts.window_tightness || 0} | ${(((combinedTelemetry.criterionCounts.window_tightness || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
-| **Multi-Body Interaction ($\ge 4$ celestial bodies)** | ${combinedTelemetry.criterionCounts.body_interaction || 0} | ${(((combinedTelemetry.criterionCounts.body_interaction || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
+| **Solution Window Tightness ($Delta \\theta < 2.0^\\circ$)** | ${combinedTelemetry.criterionCounts.window_tightness || 0} | ${(((combinedTelemetry.criterionCounts.window_tightness || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
+| **Multi-Body Interaction ($ge 4$ celestial bodies)** | ${combinedTelemetry.criterionCounts.body_interaction || 0} | ${(((combinedTelemetry.criterionCounts.body_interaction || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
 | **Direct Sightline Availability** | ${combinedTelemetry.criterionCounts.direct_sightline || 0} | ${(((combinedTelemetry.criterionCounts.direct_sightline || 0) / combinedTelemetry.solvableCount) * 100).toFixed(1)}% |
 
 ---
