@@ -1,16 +1,13 @@
-# React + Vite
+# Space Slingshot (2D)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+2D orbital gravity puzzle game built with React, Vite, and custom deterministic physics (`src/utils/physics.js`), procedural level generation/solving, and Golden Seed URL sharing.
 
-Currently, two official plugins are available:
+## Commands
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start Vite dev server |
+| `npm run check` | Run Vitest unit tests + `oxlint` |
+| `npm run check:full` | Run `check` + production Vite build |
+| `npm run benchmark` | Run map generator benchmark suite (`scripts/runBenchmark.js`) |
+| `npm run deploy` | Build and publish `dist/` to `gh-pages` (`https://maple-elk.github.io/space-slingshot`) |
