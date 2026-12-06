@@ -343,7 +343,7 @@ export function formatBenchmarkMarkdownReport(suiteResults, baseline = null) {
   }
 
   md += `## Tier Performance Summary (4-Tier Schema)\n\n`;
-  md += `| Tier | Label | Solvability Yield | Tier Match % | Gravity Mandated % | 3600°+ Orbits | Chaos Index (λ) | Mean Window ($Delta \\theta$) | Avg Gen Latency |\n`;
+  md += `| Tier | Label | Solvability Yield | Tier Match % | Gravity Mandated % | 3600°+ Orbits | Chaos Index (λ) | Mean Window ($\\Delta \\theta$) | Avg Gen Latency |\n`;
   md += `| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n`;
 
   Object.keys(tierStats).forEach((tierKey) => {
@@ -352,7 +352,7 @@ export function formatBenchmarkMarkdownReport(suiteResults, baseline = null) {
   });
 
   md += `\n## Exotic Space Object Permutation Telemetry\n\n`;
-  md += `| Object Permutation | Map Count | Solvability Yield | Mean Window ($Delta \\theta$) | Avg Min Turn | Chaos Index (λ) |\n`;
+  md += `| Object Permutation | Map Count | Solvability Yield | Mean Window ($\\Delta \\theta$) | Avg Min Turn | Chaos Index (λ) |\n`;
   md += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`;
 
   Object.keys(permutationTelemetry).forEach((permKey) => {
@@ -376,7 +376,7 @@ export function formatBenchmarkMarkdownReport(suiteResults, baseline = null) {
     md += `> **Tier Match Rate Below Target (85%)**: Generator target matching is degrading to lower tiers. Consider adjusting template placement weights in level generator.\n\n`;
   } else {
     md += `> [!TIP]\n`;
-    md += `> **Tier Match Target Achieved ($ge 85%$)**: Generator sightline constraints, Level 2 chokepoint gates, and 4-tier solver threshold calibrations are functioning as intended.\n\n`;
+    md += `> **Tier Match Target Achieved ($\\ge 85\\%$)**: Generator sightline constraints, Level 2 chokepoint gates, and 4-tier solver threshold calibrations are functioning as intended.\n\n`;
   }
 
   return md;
