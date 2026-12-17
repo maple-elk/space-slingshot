@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { gameReducer, initialGameState } from '../game/gameReducer';
+import { gameReducer, createInitialGameState } from '../game/gameReducer';
+
+const initialGameState = createInitialGameState();
 
 describe('Game State Reducer', () => {
   it('updates aim settings via SET_AIM', () => {

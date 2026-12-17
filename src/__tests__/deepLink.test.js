@@ -260,6 +260,20 @@ describe('Deep Link Utility', () => {
     replaceSpy.mockRestore();
   });
 
+  it('syncUrlWithState catches Safari/WebKit SecurityError from history.replaceState without throwing', () => {
+    const replaceSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+      const err = new Error('Attempt to use history.replaceState() more than 100 times per 30 seconds');
+      err.name = 'SecurityError';
+      throw err;
+    });
+
+    expect(() =>
+      syncUrlWithState({ gameMode: 'puzzle', mapGenerationMode: 'random' }, 123456, false)
+    ).not.toThrow();
+
+    replaceSpy.mockRestore();
+  });
+
   it('normalizes conflicting ?gameMode=duel&mode=random (and preset) to duel mode', () => {
     const randomHybrid = parseDeepLinkQuery('?gameMode=duel&mode=random');
     expect(randomHybrid.parsedSettings.gameMode).toBe('duel');

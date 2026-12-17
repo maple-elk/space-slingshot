@@ -39,6 +39,7 @@ export function SpaceCanvas({
   netLabelPos,
   handlePointerMove,
   handlePointerUp,
+  handlePointerCancel,
   handlePointerDown,
 } = {}) {
   const {
@@ -98,6 +99,7 @@ export function SpaceCanvas({
       preserveAspectRatio="xMidYMid meet"
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel || handlePointerUp}
       style={{ touchAction: 'none' }}
     >
       <defs>

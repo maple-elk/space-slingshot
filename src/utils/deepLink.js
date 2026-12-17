@@ -254,7 +254,11 @@ export function syncUrlWithState(state, levelSeed = null, isConfigOpen = false) 
   const newUrl = buildDeepLinkUrl(state, levelSeed, isConfigOpen);
   const currentUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
   if (newUrl === currentUrl) return;
-  window.history.replaceState(null, '', newUrl);
+  try {
+    window.history.replaceState(null, '', newUrl);
+  } catch {
+    // Ignore SecurityError / quota throttling on Safari/WebKit (e.g. >100 calls/30s)
+  }
 }
 
 /**

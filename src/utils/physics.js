@@ -722,7 +722,43 @@ export function generateRandomLevel(width = 960, height = 600, config = {}) {
     return buildSymmetricDuelFallback({ baseSeed, boardScale, gravityG, config, sW, sH });
   }
 
-  return null;
+  // Deterministic playable fallback so generateRandomLevel never returns null and crashes the UI
+  const fallbackLevel = {
+    seed: baseSeed,
+    ship: { x: Math.round(160 * boardScale), y: Math.round(300 * boardScale) },
+    target: { x: Math.round(800 * boardScale), y: Math.round(300 * boardScale), radius: 24 },
+    planets: [
+      {
+        id: 1,
+        x: Math.round(480 * boardScale),
+        y: Math.round(180 * boardScale),
+        radius: 36,
+        mass: Math.round(50 * (config.massMult ? Number(config.massMult) : 1.0)),
+        fill: '#3b82f6',
+        glow: 'rgba(59, 130, 246, 0.35)',
+        name: 'Oceanus',
+      },
+    ],
+    blackHoles: [],
+    asteroids: [],
+    wormholes: [],
+    pulsars: [],
+    boosters: [],
+    shields: [],
+    enemyShip: config.enableEnemyShip
+      ? {
+          id: 'enemy_1',
+          x: Math.round(750 * boardScale),
+          y: Math.round(150 * boardScale),
+          radius: 20,
+          status: 'active',
+          name: 'Enemy Interceptor',
+        }
+      : null,
+    generationMode: mode,
+  };
+  fallbackLevel.difficultyRating = evaluateMapDifficulty(fallbackLevel, { gravityG });
+  return fallbackLevel;
 }
 
 // 3-Archetype Enemy AI Aiming Trajectory Generator

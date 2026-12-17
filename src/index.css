@@ -992,12 +992,26 @@ body {
 @media (max-width: 768px) {
   .slingshot-telemetry-bar {
     padding: 8px 12px;
-    gap: 10px;
+    gap: 8px;
     min-height: 48px;
+    flex-wrap: wrap;
   }
 
   .telemetry-stats {
-    display: none;
+    gap: 8px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
+
+  .slingshot-launch-bar {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+
+  .launch-inputs {
+    gap: 12px;
+    min-width: 220px;
   }
 
   .telemetry-launch-controls input[type="range"] {

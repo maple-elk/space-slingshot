@@ -90,8 +90,6 @@ export function createInitialGameState(searchString) {
   };
 }
 
-export const initialGameState = createInitialGameState();
-
 export function gameReducer(state, action) {
   switch (action.type) {
     case 'SET_SETTING':

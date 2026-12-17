@@ -9,6 +9,7 @@ import { useGameInput } from '../game/input/useGameInput';
 import { useGameLoop } from '../game/loop/useGameLoop';
 import { SpaceCanvas } from './renderers/SpaceCanvas';
 import { SlingshotTelemetryBar } from './hud/SlingshotTelemetryBar';
+import { SlingshotLaunchControls } from './hud/SlingshotLaunchControls';
 import { SlingshotConfigDrawer } from './hud/SlingshotConfigDrawer';
 import { EndSummaryModal } from './hud/EndSummaryModal';
 import { LevelGenerationModal } from './hud/LevelGenerationModal';
@@ -21,6 +22,7 @@ export default function SpaceSlingshot({
 }) {
   const [state, dispatch] = useReducer(gameReducer, null, () => createInitialGameState());
   const [isConfigOpen, setIsConfigOpen] = useState(() => parseDeepLinkQuery().isConfigOpen);
+  const [isGeneratingLevel, setIsGeneratingLevel] = useState(false);
   const svgRef = useRef(null);
 
   const {
@@ -65,10 +67,64 @@ export default function SpaceSlingshot({
 
   const isSimulating = gameStatus === 'flying' || gameStatus === 'enemy_flying';
 
-  // Synchronize state and deep link parameters with URL history
+  const safeLevel = level || {
+    ship: { x: 160, y: 300 },
+    target: { x: 800, y: 300, radius: 24 },
+    planets: [],
+  };
+
+  // Synchronize URL-serialized settings only (never on 60fps flight or aim drag ticks)
+  const levelSeed = safeLevel.seed;
+  const levelGenerationMode = safeLevel.generationMode;
   useEffect(() => {
-    syncUrlWithState(state, level?.seed, isConfigOpen);
-  }, [state, level?.seed, isConfigOpen]);
+    syncUrlWithState(
+      {
+        gameMode,
+        mapGenerationMode,
+        difficultyTier,
+        gravityG,
+        planetCount,
+        boardScale,
+        simSpeedScale,
+        massMult,
+        enableEnemyShip,
+        enableBlackHoles,
+        enableAsteroids,
+        enableWormholes,
+        enablePulsars,
+        enableBoosters,
+        enableShields,
+        showGravityVectors,
+        showGravityGradients,
+        showNetVector,
+        level: { seed: levelSeed, generationMode: levelGenerationMode },
+      },
+      levelSeed,
+      isConfigOpen
+    );
+  }, [
+    gameMode,
+    mapGenerationMode,
+    difficultyTier,
+    levelSeed,
+    levelGenerationMode,
+    gravityG,
+    planetCount,
+    boardScale,
+    simSpeedScale,
+    massMult,
+    enableEnemyShip,
+    enableBlackHoles,
+    enableAsteroids,
+    enableWormholes,
+    enablePulsars,
+    enableBoosters,
+    enableShields,
+    showGravityVectors,
+    showGravityGradients,
+    showNetVector,
+    isConfigOpen,
+  ]);
 
   // Sound Event Bus Subscriptions
   useEffect(() => {
@@ -86,38 +142,44 @@ export default function SpaceSlingshot({
   // Camera System for 2D
   const { viewBox, updateCameraTarget, resetCamera } = useCamera(boardScale);
 
-  const { ship = { x: 0, y: 0 }, target = { x: 500, y: 0, radius: 24 } } = level;
+  const { ship = { x: 0, y: 0 }, target = { x: 500, y: 0, radius: 24 } } = safeLevel;
 
   // Level Generator Trigger
   const handleNewLevel = useCallback(
     (customConfig) => {
+      setIsGeneratingLevel(true);
       setTimeout(() => {
-        const bScale = customConfig?.boardScale !== undefined ? customConfig.boardScale : boardScale;
-        const isDuel = gameMode === 'duel';
-        const fallbackGenMode = mapGenerationMode === 'duel' ? 'random' : (mapGenerationMode || 'random');
-        const genMode = customConfig?.generationMode || (isDuel ? 'duel' : fallbackGenMode);
+        try {
+          const bScale = customConfig?.boardScale !== undefined ? customConfig.boardScale : boardScale;
+          const isDuel = gameMode === 'duel';
+          const fallbackGenMode = mapGenerationMode === 'duel' ? 'random' : (mapGenerationMode || 'random');
+          const genMode = customConfig?.generationMode || (isDuel ? 'duel' : fallbackGenMode);
 
-        const cfg = {
-          generationMode: genMode,
-          planetCount,
-          massMult,
-          boardScale: bScale,
-          difficultyTier,
-          enableBlackHoles: enableBlackHoles || undefined,
-          enableAsteroids: enableAsteroids || undefined,
-          enableWormholes: enableWormholes || undefined,
-          enablePulsars: enablePulsars || undefined,
-          enableBoosters: enableBoosters || undefined,
-          enableShields: enableShields || undefined,
-          enableEnemyShip: isDuel ? true : (enableEnemyShip || undefined),
-          ...customConfig,
-        };
+          const cfg = {
+            generationMode: genMode,
+            planetCount,
+            massMult,
+            boardScale: bScale,
+            difficultyTier,
+            enableBlackHoles: enableBlackHoles || undefined,
+            enableAsteroids: enableAsteroids || undefined,
+            enableWormholes: enableWormholes || undefined,
+            enablePulsars: enablePulsars || undefined,
+            enableBoosters: enableBoosters || undefined,
+            enableShields: enableShields || undefined,
+            enableEnemyShip: isDuel ? true : (enableEnemyShip || undefined),
+            ...customConfig,
+          };
 
-        const newLvl = generateRandomLevel(960, 600, cfg);
-
-        dispatch({ type: 'RESET_LEVEL', newLevel: newLvl });
-        resetCamera(bScale);
-        gameEvents.emit('SNAP');
+          const newLvl = generateRandomLevel(960, 600, cfg);
+          if (newLvl) {
+            dispatch({ type: 'RESET_LEVEL', newLevel: newLvl });
+            resetCamera(bScale);
+            gameEvents.emit('SNAP');
+          }
+        } finally {
+          setIsGeneratingLevel(false);
+        }
       }, 50);
     },
     [
@@ -140,12 +202,13 @@ export default function SpaceSlingshot({
 
   // Physics Loop System
   const { handleLaunch, handleStopFlight } = useGameLoop({
+    gameMode,
     gameStatus,
     turnOwner,
     roundCompleted,
     angle,
     power,
-    level,
+    level: safeLevel,
     gravityG,
     simSpeedScale,
     enableEnemyShip,
@@ -155,12 +218,13 @@ export default function SpaceSlingshot({
   });
 
   // Pointer & Keyboard Input System for 2D
-  const { handlePointerDown, handlePointerMove, handlePointerUp } = useGameInput({
+  const { handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel } = useGameInput({
     svgRef,
     ship,
-    enemyShip: level.enemyShip,
+    enemyShip: safeLevel.enemyShip,
     isSimulating,
     turnOwner,
+    gameMode,
     roundCompleted,
     gameStatus,
     angle,
@@ -188,8 +252,8 @@ export default function SpaceSlingshot({
   );
 
   // 2D Gravity Vector Calculations
-  const individualVectors = calculateIndividualGravitationalAccels(currentPos.x, currentPos.y, level, gravityG);
-  const netAccel = calculateGravitationalAccel(currentPos.x, currentPos.y, level, gravityG);
+  const individualVectors = calculateIndividualGravitationalAccels(currentPos.x, currentPos.y, safeLevel, gravityG);
+  const netAccel = calculateGravitationalAccel(currentPos.x, currentPos.y, safeLevel, gravityG);
 
   const netMag = Math.hypot(netAccel.ax || 0, netAccel.ay || 0);
   const netAngle = Math.atan2(netAccel.ay || 0, netAccel.ax || 0);
@@ -262,7 +326,7 @@ export default function SpaceSlingshot({
         <SpaceCanvas
           svgRef={svgRef}
           viewBox={viewBox}
-          level={level}
+          level={safeLevel}
           angle={angle}
           power={power}
           isSimulating={isSimulating}
@@ -288,7 +352,27 @@ export default function SpaceSlingshot({
           netLabelPos={netLabelPos}
           handlePointerMove={handlePointerMove}
           handlePointerUp={handlePointerUp}
+          handlePointerCancel={handlePointerCancel}
           handlePointerDown={handlePointerDown}
+        />
+
+        {/* On-Stage Touch & Desktop Launch Controls */}
+        <SlingshotLaunchControls
+          angle={angle}
+          power={power}
+          isSimulating={isSimulating}
+          turnOwner={turnOwner}
+          gameMode={gameMode}
+          roundCompleted={roundCompleted}
+          gameStatus={gameStatus}
+          pastTrails={pastTrails}
+          showAllPastTrails={showAllPastTrails}
+          onTogglePastTrails={() => dispatch({ type: 'TOGGLE_PAST_TRAILS' })}
+          onRematch={() => dispatch({ type: 'REMATCH_DUEL' })}
+          dispatch={dispatch}
+          handleLaunch={handleLaunch}
+          handleStopFlight={handleStopFlight}
+          handleNewLevel={handleNewLevel}
         />
       </div>
 
@@ -325,7 +409,7 @@ export default function SpaceSlingshot({
       )}
 
       {/* Async Level Generation Spinner Modal */}
-      <LevelGenerationModal isOpen={state.isGeneratingLevel || false} difficultyTier={difficultyTier} />
+      <LevelGenerationModal isOpen={isGeneratingLevel} difficultyTier={difficultyTier} />
     </div>
   );
 }
